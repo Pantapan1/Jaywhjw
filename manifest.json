@@ -1,6 +1,6 @@
 {
-  "configVersion": 1,
-  "minAppVersion": "1.0.0",
+  "configVersion": 2,
+  "minAppVersion": "2.0.0",
   "files": [
     "game_config.json"
   ]

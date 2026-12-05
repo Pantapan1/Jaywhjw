@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 public class GameMap {
     public static final int TILE_GRASS = 0;
@@ -28,8 +29,8 @@ public class GameMap {
         GameMap m = new GameMap();
         if (obj == null) return m;
         m.name = obj.optString("name", "Арена");
-        m.cols = obj.optInt("cols", 18);
-        m.rows = obj.optInt("rows", 12);
+        m.cols = Math.max(8, obj.optInt("cols", 18));
+        m.rows = Math.max(8, obj.optInt("rows", 12));
         m.tiles = new int[m.rows][m.cols];
         JSONArray arr = obj.optJSONArray("tiles");
         if (arr != null) {
@@ -54,14 +55,44 @@ public class GameMap {
             JSONArray arr = new JSONArray();
             for (int r = 0; r < rows; r++) {
                 JSONArray row = new JSONArray();
-                for (int c = 0; c < cols; c++) {
-                    row.put(tiles[r][c]);
-                }
+                for (int c = 0; c < cols; c++) row.put(tiles[r][c]);
                 arr.put(row);
             }
             obj.put("tiles", arr);
         } catch (Exception ignored) {}
         return obj;
+    }
+
+    public GameMap copy() {
+        return GameMap.fromJson(this.toJson());
+    }
+
+    public void generateRandomForest() {
+        Random rng = new Random();
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (r == 0 || c == 0 || r == rows - 1 || c == cols - 1) tiles[r][c] = TILE_WALL;
+                else tiles[r][c] = TILE_GRASS;
+            }
+        }
+        for (int r = 2; r < rows - 2; r++) {
+            for (int c = 2; c < cols / 2; c++) {
+                int v = rng.nextInt(100);
+                int tile = TILE_GRASS;
+                if (v < 16) tile = TILE_WALL;
+                else if (v < 34) tile = TILE_BUSH;
+                else if (v < 39) tile = 6; // lava
+                else if (v < 44) tile = 7; // heal
+                else if (v < 49) tile = 8; // speed
+                else if (v < 52) tile = 9; // jump pad
+                tiles[r][c] = tile;
+                tiles[r][cols - 1 - c] = tile; // Mirror symmetry!
+            }
+        }
+        tiles[rows / 2][cols / 2] = TILE_GEM_MINE;
+        tiles[rows / 2 - 1][cols / 2 - 1] = TILE_GEM_MINE;
+        tiles[2][1] = TILE_BLUE_SPAWN; tiles[rows / 2][1] = TILE_BLUE_SPAWN; tiles[rows - 3][1] = TILE_BLUE_SPAWN;
+        tiles[2][cols - 2] = TILE_RED_SPAWN; tiles[rows / 2][cols - 2] = TILE_RED_SPAWN; tiles[rows - 3][cols - 2] = TILE_RED_SPAWN;
     }
 
     public float getWorldWidth() { return cols * TILE_SIZE; }
@@ -74,15 +105,31 @@ public class GameMap {
         return tiles[r][c];
     }
 
-    public boolean isSolid(float wx, float wy, float radius) {
-        return getTileAtWorld(wx - radius, wy - radius) == TILE_WALL
-            || getTileAtWorld(wx + radius, wy - radius) == TILE_WALL
-            || getTileAtWorld(wx - radius, wy + radius) == TILE_WALL
-            || getTileAtWorld(wx + radius, wy + radius) == TILE_WALL;
+    public void destroyTileAtWorld(float wx, float wy, ConfigManager cfg) {
+        int c = (int) (wx / TILE_SIZE);
+        int r = (int) (wy / TILE_SIZE);
+        if (r <= 0 || r >= rows - 1 || c <= 0 || c >= cols - 1) return;
+        CustomTile ct = cfg.getTileDef(tiles[r][c]);
+        if (ct != null && ct.destructible) tiles[r][c] = TILE_GRASS;
     }
 
-    public boolean isInBush(float wx, float wy) {
-        return getTileAtWorld(wx, wy) == TILE_BUSH;
+    public boolean isSolid(float wx, float wy, float radius, ConfigManager cfg) {
+        return isPointSolid(wx - radius, wy - radius, cfg)
+            || isPointSolid(wx + radius, wy - radius, cfg)
+            || isPointSolid(wx - radius, wy + radius, cfg)
+            || isPointSolid(wx + radius, wy + radius, cfg);
+    }
+
+    private boolean isPointSolid(float wx, float wy, ConfigManager cfg) {
+        int id = getTileAtWorld(wx, wy);
+        CustomTile ct = cfg.getTileDef(id);
+        return ct != null ? ct.solid : (id == TILE_WALL);
+    }
+
+    public boolean isInBush(float wx, float wy, ConfigManager cfg) {
+        int id = getTileAtWorld(wx, wy);
+        CustomTile ct = cfg.getTileDef(id);
+        return ct != null ? ct.bush : (id == TILE_BUSH);
     }
 
     public List<float[]> getSpawns(int tileType) {
@@ -94,9 +141,7 @@ public class GameMap {
                 }
             }
         }
-        if (list.isEmpty()) {
-            list.add(new float[]{getWorldWidth() * 0.5f, getWorldHeight() * 0.5f});
-        }
+        if (list.isEmpty()) list.add(new float[]{getWorldWidth() * 0.5f, getWorldHeight() * 0.5f});
         return list;
     }
 }

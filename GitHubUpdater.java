@@ -35,13 +35,12 @@ public class GitHubUpdater {
         new Thread(() -> {
             String repo = cfg.getRepo();
             if (repo == null || !repo.contains("/") || repo.startsWith("YOUR_USER")) {
-                cb.onStatus("Оффлайн режим (репозиторий не настроен)", 100);
+                cb.onStatus("Загрузка лесной арены...", 100);
                 cb.onUpToDate();
                 return;
             }
-
             try {
-                cb.onStatus("Проверка новой версии APK...", 25);
+                cb.onStatus("Проверка новой версии APK...", 30);
                 String apiUrl = "https://api.github.com/repos/" + repo + "/releases/latest";
                 String relBody = httpGet(apiUrl, cfg.getToken());
                 if (relBody != null) {
@@ -61,13 +60,13 @@ public class GitHubUpdater {
                     }
                     if (!tag.isEmpty() && apkUrl != null && !apkUrl.isEmpty()
                             && compareVersions(tag, BuildConfig.VERSION_NAME) > 0) {
-                        cb.onStatus("Найдена новая версия v" + tag + "!", 100);
+                        cb.onStatus("Найдено обновление v" + tag + "!", 100);
                         cb.onApkUpdateAvailable(tag, changelog, apkUrl);
                         return;
                     }
                 }
 
-                cb.onStatus("Проверка OTA-баланса и карт...", 65);
+                cb.onStatus("Синхронизация баланса, магазина и карт...", 70);
                 String rawUrl = "https://raw.githubusercontent.com/" + repo + "/main/game_config.json";
                 String cfgBody = httpGet(rawUrl, cfg.getToken());
                 if (cfgBody != null) {
@@ -75,17 +74,17 @@ public class GitHubUpdater {
                     int remoteVer = remote.optInt("configVersion", 1);
                     if (remoteVer > cfg.configVersion) {
                         cfg.saveJsonString(cfgBody);
-                        cb.onStatus("Загружено OTA-обновление #" + remoteVer + "!", 100);
+                        cb.onStatus("Установлен OTA-патч #" + remoteVer + "!", 100);
                         cb.onOtaUpdated(remoteVer);
                         return;
                     }
                 }
 
-                cb.onStatus("У вас последняя версия!", 100);
+                cb.onStatus("Все ресурсы обновлены!", 100);
                 cb.onUpToDate();
             } catch (Exception e) {
-                cb.onStatus("Игра готова (оффлайн)", 100);
-                cb.onError(e.getMessage() != null ? e.getMessage() : "Ошибка сети");
+                cb.onStatus("Готово к игре!", 100);
+                cb.onError(e.getMessage() != null ? e.getMessage() : "Оффлайн");
             }
         }).start();
     }
@@ -93,26 +92,20 @@ public class GitHubUpdater {
     public static void downloadApk(Context ctx, String apkUrl, DownloadCallback cb) {
         new Thread(() -> {
             try {
-                URL url = new URL(apkUrl);
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                HttpURLConnection conn = (HttpURLConnection) new URL(apkUrl).openConnection();
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(30000);
                 conn.connect();
-
                 int total = conn.getContentLength();
                 File outFile = new File(ctx.getCacheDir(), "rumble_wild_update.apk");
-                try (InputStream is = conn.getInputStream();
-                     FileOutputStream fos = new FileOutputStream(outFile)) {
+                try (InputStream is = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(outFile)) {
                     byte[] buf = new byte[8192];
-                    int read;
-                    long downloaded = 0;
+                    int read; long dl = 0;
                     while ((read = is.read(buf)) != -1) {
                         fos.write(buf, 0, read);
-                        downloaded += read;
-                        if (total > 0) {
-                            cb.onProgress((int) ((downloaded * 100L) / total));
-                        }
+                        dl += read;
+                        if (total > 0) cb.onProgress((int) ((dl * 100L) / total));
                     }
                 }
                 cb.onDownloaded(outFile);
@@ -137,12 +130,9 @@ public class GitHubUpdater {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
             conn.setRequestProperty("User-Agent", "RumbleWild-Android");
-            if (token != null && !token.isEmpty()) {
-                conn.setRequestProperty("Authorization", "Bearer " + token);
-            }
+            if (token != null && !token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
             if (conn.getResponseCode() == 200) {
-                try (BufferedReader br = new BufferedReader(
-                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                     StringBuilder sb = new StringBuilder();
                     String line;
                     while ((line = br.readLine()) != null) sb.append(line).append('\n');
@@ -154,8 +144,7 @@ public class GitHubUpdater {
     }
 
     public static int compareVersions(String v1, String v2) {
-        String[] p1 = v1.split("\\.");
-        String[] p2 = v2.split("\\.");
+        String[] p1 = v1.split("\\."), p2 = v2.split("\\.");
         int len = Math.max(p1.length, p2.length);
         for (int i = 0; i < len; i++) {
             int n1 = i < p1.length ? parseIntSafe(p1[i]) : 0;
@@ -166,7 +155,6 @@ public class GitHubUpdater {
     }
 
     private static int parseIntSafe(String s) {
-        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
-        catch (Exception e) { return 0; }
+        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); } catch (Exception e) { return 0; }
     }
 }

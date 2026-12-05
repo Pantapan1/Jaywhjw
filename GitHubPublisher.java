@@ -11,7 +11,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class GitHubPublisher {
-
     public interface PublishCallback {
         void onSuccess(String message);
         void onError(String error);
@@ -20,19 +19,16 @@ public class GitHubPublisher {
     public static void pushFile(String repo, String token, String path, byte[] content, String commitMsg, PublishCallback cb) {
         new Thread(() -> {
             if (repo == null || !repo.contains("/") || token == null || token.isEmpty()) {
-                cb.onError("Укажи репозиторий (owner/repo) и GitHub Token в настройках!");
+                cb.onError("Укажи репозиторий (owner/repo) и GitHub Token!");
                 return;
             }
             try {
                 String apiUrl = "https://api.github.com/repos/" + repo + "/contents/" + path;
                 String existingSha = getFileSha(apiUrl, token);
-
                 JSONObject body = new JSONObject();
                 body.put("message", commitMsg);
                 body.put("content", Base64.encodeToString(content, Base64.NO_WRAP));
-                if (existingSha != null) {
-                    body.put("sha", existingSha);
-                }
+                if (existingSha != null) body.put("sha", existingSha);
 
                 HttpURLConnection conn = (HttpURLConnection) new URL(apiUrl).openConnection();
                 conn.setRequestMethod("PUT");
@@ -42,19 +38,13 @@ public class GitHubPublisher {
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                 conn.setRequestProperty("User-Agent", "RumbleWild-DevPanel");
-
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-                }
+                try (OutputStream os = conn.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
 
                 int code = conn.getResponseCode();
-                if (code == 200 || code == 201) {
-                    cb.onSuccess("Файл " + path + " успешно загружен на GitHub!");
-                } else {
-                    cb.onError("GitHub API ошибка " + code + ": " + readError(conn));
-                }
+                if (code == 200 || code == 201) cb.onSuccess("Загружено на GitHub: " + path);
+                else cb.onError("GitHub API " + code + ": " + readError(conn));
             } catch (Exception e) {
-                cb.onError("Ошибка отправки: " + e.getMessage());
+                cb.onError("Ошибка: " + e.getMessage());
             }
         }).start();
     }
@@ -70,7 +60,6 @@ public class GitHubPublisher {
                 JSONObject inputs = new JSONObject();
                 inputs.put("version_name", versionName);
                 inputs.put("changelog", changelog);
-
                 JSONObject body = new JSONObject();
                 body.put("ref", "main");
                 body.put("inputs", inputs);
@@ -83,17 +72,11 @@ public class GitHubPublisher {
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                 conn.setRequestProperty("User-Agent", "RumbleWild-DevPanel");
-
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-                }
+                try (OutputStream os = conn.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
 
                 int code = conn.getResponseCode();
-                if (code == 204 || code == 200) {
-                    cb.onSuccess("Сборка APK v" + versionName + " запущена на GitHub Actions! Через ~2 мин появится новый релиз.");
-                } else {
-                    cb.onError("Ошибка запуска Actions (" + code + "): " + readError(conn));
-                }
+                if (code == 204 || code == 200) cb.onSuccess("Облачная сборка APK v" + versionName + " запущена!");
+                else cb.onError("Actions API " + code + ": " + readError(conn));
             } catch (Exception e) {
                 cb.onError("Ошибка: " + e.getMessage());
             }
@@ -107,21 +90,14 @@ public class GitHubPublisher {
             conn.setRequestProperty("Authorization", "Bearer " + token);
             conn.setRequestProperty("Accept", "application/vnd.github+json");
             conn.setRequestProperty("User-Agent", "RumbleWild-DevPanel");
-            if (conn.getResponseCode() == 200) {
-                String resp = readStream(conn.getInputStream());
-                return new JSONObject(resp).optString("sha", null);
-            }
+            if (conn.getResponseCode() == 200) return new JSONObject(readStream(conn.getInputStream())).optString("sha", null);
         } catch (Exception ignored) {}
         return null;
     }
 
     private static String readError(HttpURLConnection conn) {
-        try {
-            InputStream es = conn.getErrorStream();
-            return es != null ? readStream(es) : "No details";
-        } catch (Exception e) {
-            return e.getMessage();
-        }
+        try { InputStream es = conn.getErrorStream(); return es != null ? readStream(es) : "Unknown"; }
+        catch (Exception e) { return e.getMessage(); }
     }
 
     private static String readStream(InputStream is) throws Exception {
