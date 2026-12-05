@@ -3,16 +3,19 @@ name: Build Rumble Wild APK
 on:
   push:
     branches: [main, master]
+    paths-ignore:
+      - 'game_config.json'
+      - 'manifest.json'
   workflow_dispatch:
     inputs:
       version_name:
         description: 'Версия релиза'
         required: true
-        default: '1.0.1'
+        default: '2.2.0'
       changelog:
         description: 'Описание обновления'
         required: false
-        default: 'Обновление Rumble Wild'
+        default: 'Rumble Wild v2.2 — Настоящие покадровые анимации (4x4) — Онлайн, Магазин, Бойцы и Мега-Панель (60+ функций)'
 
 permissions:
   contents: write
@@ -48,11 +51,11 @@ jobs:
           cp game_config.json app/src/main/assets/game_config.json
           cp manifest.json app/src/main/assets/manifest.json
 
-          if [ -f loading_banner.jpg ]; then
-            cp loading_banner.jpg app/src/main/res/drawable/loading_banner.jpg
-          fi
-
           shopt -s nullglob
+          for img in *.jpg *.png; do
+            cp "$img" app/src/main/res/drawable/
+          done
+
           java_files=(*.java)
           if [ "${#java_files[@]}" -eq 0 ]; then
             echo "Java sources not found" >&2
@@ -79,7 +82,7 @@ jobs:
           if [ -n "$VERSION_NAME_INPUT" ]; then
             version_name="$VERSION_NAME_INPUT"
           else
-            version_name="1.0.${RUN_NUMBER}"
+            version_name="2.0.${RUN_NUMBER}"
           fi
           echo "APP_VERSION_NAME=$version_name" >> "$GITHUB_ENV"
           echo "APP_VERSION_CODE=$RUN_NUMBER" >> "$GITHUB_ENV"
